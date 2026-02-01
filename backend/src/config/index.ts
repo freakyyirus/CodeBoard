@@ -23,6 +23,7 @@ interface Config {
         cronSchedule: string;
     };
     ai: {
+        enabled: boolean;
         openRouterApiKey: string;
         model: string;
         cacheTtlHours: number;
@@ -53,6 +54,7 @@ const config: Config = {
         cronSchedule: process.env.SCORING_CRON_SCHEDULE || '0 0 * * *',
     },
     ai: {
+        enabled: process.env.AI_ENABLED !== 'false', // Enabled by default
         openRouterApiKey: process.env.OPENROUTER_API_KEY || '',
         model: process.env.AI_MODEL || 'google/gemini-2.0-flash-001',
         cacheTtlHours: parseInt(process.env.AI_CACHE_TTL_HOURS || '24', 10),

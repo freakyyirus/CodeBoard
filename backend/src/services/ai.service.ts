@@ -4,7 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import prisma from '../config/database';
 import config from '../config';
-import { createError } from '../middlewares/error.middleware';
+import { NotFoundError, ValidationError } from '../utils/errors';
 import {
     SummaryType,
     AiSummaryResponse,
@@ -140,7 +140,7 @@ async function gatherUserData(userId: string): Promise<GrowthNarrativeData> {
     ]);
 
     if (!user) {
-        throw createError('User not found', 404);
+        throw new NotFoundError('User');
     }
 
     // Calculate DSA stats
@@ -281,18 +281,28 @@ Provide a brief skill analysis in 2-3 sentences covering:
 3. Suggested areas for growth`;
 
         default:
-            throw createError('Invalid summary type', 400);
+            throw new ValidationError('Invalid summary type');
     }
 }
 
 /**
- * Call the AI service (OpenRouter)
+ * Call the AI service (OpenRouter) with timeout and safety layer
  */
 async function callAiService(prompt: string): Promise<string> {
+    // Feature flag check - AI can be disabled entirely
+    if (!config.ai.enabled) {
+        return generateFallbackSummary();
+    }
+
     if (!config.ai.openRouterApiKey) {
         // Fallback for when AI is not configured
         return generateFallbackSummary();
     }
+
+    // Timeout configuration (30 seconds)
+    const AI_TIMEOUT_MS = 30000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
 
     try {
         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -311,19 +321,36 @@ async function callAiService(prompt: string): Promise<string> {
                         content: prompt,
                     },
                 ],
-                max_tokens: 500,
-                temperature: 0.7,
+                max_tokens: 300, // Reduced for conciseness per product principles
+                temperature: 0.6, // Slightly lower for more controlled output
             }),
+            signal: controller.signal,
         });
 
+        clearTimeout(timeoutId);
+
         if (!response.ok) {
-            console.error('AI service error:', await response.text());
+            console.error('AI service error:', response.status, await response.text());
             return generateFallbackSummary();
         }
 
         const data = await response.json();
-        return data.choices[0]?.message?.content || generateFallbackSummary();
+        const content = data.choices[0]?.message?.content;
+
+        if (!content || content.trim().length === 0) {
+            return generateFallbackSummary();
+        }
+
+        return content.trim();
     } catch (error) {
+        clearTimeout(timeoutId);
+
+        // Handle timeout specifically
+        if (error instanceof Error && error.name === 'AbortError') {
+            console.error('AI service timed out after', AI_TIMEOUT_MS, 'ms');
+            return generateFallbackSummary();
+        }
+
         console.error('AI service call failed:', error);
         return generateFallbackSummary();
     }

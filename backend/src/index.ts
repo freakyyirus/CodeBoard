@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import config from './config';
 import routes from './routes';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
+import { requestLogger } from './utils/logger';
 import prisma from './config/database';
 
 const app: Application = express();
@@ -31,13 +32,8 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Request logging in development
-if (config.server.nodeEnv === 'development') {
-    app.use((req, _res, next) => {
-        console.log(`${new Date().toISOString()} | ${req.method} ${req.path}`);
-        next();
-    });
-}
+// Request logging with request ID correlation
+app.use(requestLogger);
 
 // ============================================
 // API ROUTES
