@@ -1,0 +1,629 @@
+// CodeBoard - Complete Database Schema
+// Unified Developer Portfolio & Analytics Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  passwordHash      String
+  firstName         String
+  lastName          String
+  username          String   @unique
+  avatarUrl         String?
+  bio               String?
+  location          String?
+  website           String?
+  
+  // Career Information
+  currentRole       String?
+  experience        ExperienceLevel @default(FRESHER)
+  education         String?
+  university        String?
+  graduationYear    Int?
+  
+  // Goals & Status
+  careerGoals       String[]
+  targetCompanies   String[]
+  availableForHire  Boolean  @default(false)
+  
+  // Scores (Aggregated - Updated by Scoring Engine)
+  skillStrengthScore      Float @default(0)
+  developerReadinessScore Float @default(0)
+  personalBrandScore      Float @default(0)
+  dailyEngagementScore    Float @default(0)
+  overallProfileScore     Float @default(0)
+  
+  // Streaks
+  currentDsaStreak        Int @default(0)
+  longestDsaStreak        Int @default(0)
+  currentDevStreak        Int @default(0)
+  longestDevStreak        Int @default(0)
+  lastDsaActivityDate     DateTime?
+  lastDevActivityDate     DateTime?
+  
+  // Metadata
+  isVerified        Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  lastLoginAt       DateTime?
+  
+  // Relations
+  platformLinks     PlatformLink[]
+  dsaProblems       DsaProblem[]
+  fundamentals      FundamentalTopic[]
+  projects          Project[]
+  githubStats       GithubStats?
+  socialContents    SocialContent[]
+  dailyTasks        DailyTask[]
+  activityLogs      ActivityLog[]
+  scoreHistory      ScoreHistory[]
+  refreshTokens     RefreshToken[]
+  
+  // New Phase-2 relations
+  aiSummaries           AiSummary[]
+  recruiterModeSettings RecruiterModeSettings?
+  profileViews          ProfileView[]           @relation("ProfileViews")
+  platformSyncLogs      PlatformSyncLog[]
+  
+  @@index([email])
+  @@index([username])
+}
+
+model RefreshToken {
+  id          String   @id @default(uuid())
+  token       String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  
+  @@index([userId])
+  @@index([token])
+}
+
+enum ExperienceLevel {
+  FRESHER
+  JUNIOR
+  MID
+  SENIOR
+}
+
+// ============================================
+// PLATFORM INTEGRATIONS
+// ============================================
+
+model PlatformLink {
+  id          String       @id @default(uuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform    PlatformType
+  profileUrl  String
+  username    String?
+  isVerified  Boolean      @default(false)
+  lastSynced  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  
+  @@unique([userId, platform])
+  @@index([userId])
+}
+
+enum PlatformType {
+  LEETCODE
+  CODEFORCES
+  GEEKSFORGEEKS
+  GITHUB
+  LINKEDIN
+  MEDIUM
+  DEVTO
+  HASHNODE
+  TWITTER
+}
+
+// ============================================
+// SKILLS SECTION - DSA & FUNDAMENTALS
+// ============================================
+
+model DsaProblem {
+  id              String         @id @default(uuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Problem Details
+  title           String
+  platform        DsaPlatform
+  problemUrl      String?
+  difficulty      Difficulty
+  topics          String[]       // Array of topics: Arrays, Trees, DP, etc.
+  
+  // Status
+  status          ProblemStatus  @default(SOLVED)
+  timeTaken       Int?           // in minutes
+  attempts        Int            @default(1)
+  notes           String?
+  
+  // Dates
+  solvedAt        DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  
+  @@index([userId])
+  @@index([userId, solvedAt])
+  @@index([userId, platform])
+  @@index([userId, difficulty])
+}
+
+enum DsaPlatform {
+  LEETCODE
+  CODEFORCES
+  GEEKSFORGEEKS
+  HACKERRANK
+  CODECHEF
+  OTHER
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ProblemStatus {
+  SOLVED
+  ATTEMPTED
+  REVISIT
+}
+
+model FundamentalTopic {
+  id              String              @id @default(uuid())
+  userId          String
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  category        FundamentalCategory
+  topicName       String
+  confidenceLevel Int                 @default(0) // 0-100
+  notes           String?
+  resourceLinks   String[]
+  lastReviewed    DateTime?
+  
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  
+  @@unique([userId, category, topicName])
+  @@index([userId])
+}
+
+enum FundamentalCategory {
+  DBMS
+  OS
+  CN
+  OOPS
+  SYSTEM_DESIGN
+}
+
+// ============================================
+// DEVELOPMENT SECTION
+// ============================================
+
+model Project {
+  id              String           @id @default(uuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Project Details
+  title           String
+  description     String
+  longDescription String?
+  techStack       String[]
+  category        ProjectCategory
+  complexity      ComplexityLevel  @default(INTERMEDIATE)
+  
+  // Links
+  githubUrl       String?
+  liveUrl         String?
+  demoVideoUrl    String?
+  
+  // Status
+  status          ProjectStatus    @default(IN_PROGRESS)
+  startDate       DateTime?
+  endDate         DateTime?
+  
+  // Metrics (for scoring)
+  hasReadme       Boolean          @default(false)
+  hasTests        Boolean          @default(false)
+  hasCI           Boolean          @default(false)
+  isDeployed      Boolean          @default(false)
+  stars           Int              @default(0)
+  forks           Int              @default(0)
+  
+  // Computed Score
+  complexityScore Float            @default(0)
+  
+  // Featured
+  isFeatured      Boolean          @default(false)
+  displayOrder    Int              @default(0)
+  
+  // Analytics
+  clicks          ProjectClick[]
+  
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  
+  @@index([userId])
+  @@index([userId, isFeatured])
+}
+
+enum ProjectCategory {
+  WEB_APP
+  MOBILE_APP
+  API
+  CLI_TOOL
+  LIBRARY
+  DEVOPS
+  AI_ML
+  BLOCKCHAIN
+  GAME
+  OTHER
+}
+
+enum ComplexityLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum ProjectStatus {
+  IDEA
+  IN_PROGRESS
+  COMPLETED
+  ARCHIVED
+}
+
+model GithubStats {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Profile Stats
+  publicRepos           Int      @default(0)
+  followers             Int      @default(0)
+  following             Int      @default(0)
+  
+  // Contribution Stats
+  totalContributions    Int      @default(0)
+  contributionsThisYear Int      @default(0)
+  contributionsThisWeek Int      @default(0)
+  longestStreak         Int      @default(0)
+  currentStreak         Int      @default(0)
+  
+  // Language Stats (JSON for flexibility)
+  topLanguages          Json?    // { "JavaScript": 45, "Python": 30, ... }
+  
+  // Contribution Heatmap Data
+  contributionData      Json?    // Array of { date, count }
+  
+  lastSynced            DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([userId])
+}
+
+// ============================================
+// SOCIAL / CONTENT SECTION
+// ============================================
+
+model SocialContent {
+  id              String          @id @default(uuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Content Details
+  platform        ContentPlatform
+  title           String
+  contentUrl      String
+  description     String?
+  category        ContentCategory
+  tags            String[]
+  
+  // Engagement Metrics (Manual Entry)
+  likes           Int             @default(0)
+  comments        Int             @default(0)
+  shares          Int             @default(0)
+  views           Int             @default(0)
+  
+  // Status
+  publishedAt     DateTime
+  isFeatured      Boolean         @default(false)
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@index([userId])
+  @@index([userId, platform])
+  @@index([userId, category])
+}
+
+enum ContentPlatform {
+  MEDIUM
+  DEVTO
+  HASHNODE
+  TWITTER
+  LINKEDIN
+  YOUTUBE
+  OTHER
+}
+
+enum ContentCategory {
+  DSA
+  DEVELOPMENT
+  CAREER
+  LEARNING
+  TUTORIAL
+  OPINION
+  OTHER
+}
+
+// ============================================
+// DAILY ACTIVITY BOARD
+// ============================================
+
+model DailyTask {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Task Details
+  date            DateTime      @db.Date
+  boardType       BoardType
+  title           String
+  description     String?
+  
+  // Platform Link (optional)
+  linkedPlatform  PlatformType?
+  linkedUrl       String?
+  
+  // Status
+  isCompleted     Boolean       @default(false)
+  completedAt     DateTime?
+  
+  // Points
+  points          Int           @default(10)
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  @@index([userId, date])
+  @@index([userId, boardType])
+}
+
+enum BoardType {
+  DSA
+  DEVELOPMENT
+}
+
+// ============================================
+// ANALYTICS & SCORING
+// ============================================
+
+model ActivityLog {
+  id              String       @id @default(uuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  activityType    ActivityType
+  activityDate    DateTime     @db.Date
+  description     String?
+  metadata        Json?        // Flexible additional data
+  points          Int          @default(0)
+  
+  createdAt       DateTime     @default(now())
+  
+  @@index([userId, activityDate])
+  @@index([userId, activityType])
+}
+
+enum ActivityType {
+  DSA_PROBLEM_SOLVED
+  PROJECT_CREATED
+  PROJECT_UPDATED
+  CONTENT_PUBLISHED
+  DAILY_TASK_COMPLETED
+  STREAK_ACHIEVED
+  PROFILE_UPDATED
+  GITHUB_SYNCED
+  LOGIN
+}
+
+model ScoreHistory {
+  id                      String   @id @default(uuid())
+  userId                  String
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  recordedAt              DateTime @db.Date
+  
+  // Individual Scores
+  skillStrengthScore      Float
+  developerReadinessScore Float
+  personalBrandScore      Float
+  dailyEngagementScore    Float
+  overallProfileScore     Float
+  
+  // Breakdown (for explainability)
+  scoreBreakdown          Json?    // Detailed breakdown of how scores were calculated
+  
+  createdAt               DateTime @default(now())
+  
+  @@unique([userId, recordedAt])
+  @@index([userId, recordedAt])
+}
+
+// ============================================
+// GLOBAL CONFIGURATION
+// ============================================
+
+model ScoringConfig {
+  id              String   @id @default(uuid())
+  configKey       String   @unique
+  configValue     Json
+  description     String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ============================================
+// AI SUMMARIES
+// ============================================
+
+model AiSummary {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  summaryType     SummaryType
+  content         String        @db.Text
+  
+  // Metadata
+  promptVersion   String
+  modelUsed       String        // e.g., "gpt-4", "gemini-pro"
+  confidence      Float?
+  dataPointsUsed  Json?         // Array of data sources used
+  
+  // Caching
+  generatedAt     DateTime      @default(now())
+  expiresAt       DateTime
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  @@unique([userId, summaryType])
+  @@index([userId])
+}
+
+enum SummaryType {
+  GROWTH_NARRATIVE
+  RECRUITER_SUMMARY
+  SKILL_ANALYSIS
+}
+
+// ============================================
+// PROFILE ANALYTICS
+// ============================================
+
+model ProfileView {
+  id                String        @id @default(uuid())
+  profileUserId     String
+  profileUser       User          @relation("ProfileViews", fields: [profileUserId], references: [id], onDelete: Cascade)
+  
+  // Viewer Info (anonymized)
+  viewerFingerprint String?       // Hashed identifier
+  source            String?       // "direct" | "linkedin" | "recruiter_mode"
+  
+  // Metadata
+  viewedAt          DateTime      @default(now())
+  duration          Int?          // Seconds spent on profile
+  sectionsViewed    String[]      // Which sections were viewed
+  
+  @@index([profileUserId, viewedAt])
+}
+
+model ProjectClick {
+  id              String        @id @default(uuid())
+  projectId       String
+  project         Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  clickType       ClickType
+  clickedAt       DateTime      @default(now())
+  referrer        String?
+  
+  @@index([projectId, clickedAt])
+}
+
+enum ClickType {
+  GITHUB_LINK
+  LIVE_DEMO
+  VIDEO_DEMO
+}
+
+// ============================================
+// RECRUITER MODE SETTINGS
+// ============================================
+
+model RecruiterModeSettings {
+  id              String        @id @default(uuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  isEnabled       Boolean       @default(false)
+  
+  // What to show
+  showAiSummary   Boolean       @default(true)
+  showBestProjects Boolean      @default(true)
+  showDsaSnapshot Boolean       @default(true)
+  showDevSnapshot Boolean       @default(true)
+  showContactCta  Boolean       @default(true)
+  
+  // Contact options
+  contactEmail    String?
+  calendlyUrl     String?
+  linkedInUrl     String?
+  
+  // Hide raw data
+  hideRawStats    Boolean       @default(true)
+  hideStreaks     Boolean       @default(false)
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+// ============================================
+// PLATFORM SYNC LOGS
+// ============================================
+
+model PlatformSyncLog {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform        PlatformType
+  
+  syncStatus      SyncStatus
+  syncType        SyncType
+  
+  itemsSynced     Int           @default(0)
+  errorMessage    String?
+  
+  startedAt       DateTime      @default(now())
+  completedAt     DateTime?
+  
+  @@index([userId, platform])
+  @@index([syncStatus])
+}
+
+enum SyncStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+enum SyncType {
+  MANUAL
+  SCHEDULED
+  ON_LOGIN
+}
